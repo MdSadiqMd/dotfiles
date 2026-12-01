@@ -23,8 +23,8 @@
    - Search by domain, which also reveals the address pattern:
      `gh api -X GET search/commits -f q='author-email:<domain>' --jq '.items[]|[.commit.author.name,.commit.author.email,.repository.full_name,.commit.author.date[:10]]|@tsv' | sort -u`
    - Search by name: `-f q='author-name:"Full Name"'`. Sort by `author-date` to check the address is recent.
-   - When the API shows only noreply, open the patch: `https://github.com/<owner>/<repo>/commit/<sha>.patch` and read the `From:` line.
-   - The API rate-limits fast, so prefer `.patch` fetches for bulk.
+   - When the search API rate-limits (about 30 a minute), read commit emails from `https://github.com/<owner>/<repo>/commit/<sha>.patch` (the `From:` line) instead.
+   - `scripts/emails.py` runs all of this in one pass.
 4. **Company pages**
    - Hidden `mailto:` links. Cloudflare's `data-cfemail` is XOR-encoded: the first byte is the key.
    - Privacy and legal pages often name the founder.
@@ -53,6 +53,8 @@
 - **Skip** press/comms@, security@ (except for real security reports), and advisors.
 
 ## Open roles and pay
+
+`scripts/jobs.py <careers-url>` queries every board below in parallel and finds the slug from the careers page.
 
 - **Job-board APIs** (careers pages are often rendered by JavaScript):
   - Ashby: `https://api.ashbyhq.com/posting-api/job-board/<slug>?includeCompensation=true`
