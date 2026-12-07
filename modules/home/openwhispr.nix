@@ -1,4 +1,14 @@
-{ pkgs, lib, ... }:
+{
+  pkgs,
+  lib,
+  vars,
+  ...
+}:
+let
+  # plyvel is the only way in: Chromium's localStorage keys contain NULs, which
+  # no CLI tool can express.
+  prefsPython = pkgs.python3.withPackages (ps: [ ps.plyvel ]);
+in
 {
   home.activation = {
     # Merge these keys into the app's .env, keeping its other settings.
@@ -23,6 +33,16 @@
       DICTATION_LANGUAGE=auto
       OPENWHISPR_ENV
       run mv "$tmp" "$ENV_FILE"
+    '';
+
+    # The "Meeting detected — take notes?" prompt (and the recording permission
+    # request it triggers) is a renderer toggle kept in Chromium's localStorage,
+    # with no settings file to write. So it goes straight into the LevelDB; a
+    # switch while the app runs skips, the first one with it quit applies.
+    openwhisprMeetingPromptsOff = lib.hm.dag.entryAfter [ "openwhisprSettings" ] ''
+      run ${prefsPython}/bin/python ${vars.repoDir}/config/openwhispr/set-prefs.py \
+        "$HOME/Library/Application Support/open-whispr/Local Storage/leveldb" \
+        notifyMeetingDetection=false meetingProcessDetection=false
     '';
 
     # The custom dictionary is the only text OpenWhispr passes as Whisper's prompt.
