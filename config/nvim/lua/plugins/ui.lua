@@ -102,6 +102,11 @@ return {
         enable_git_status = true,
         open_files_do_not_replace_types = { 'terminal', 'Trouble', 'qf', 'edgy' },
         popup_border_style = 'rounded',
+        -- ponytail: v3.x never stores its resize timer, so every tree refresh starts
+        -- another 500 ms polling loop (one nvim had ~6700 after 10 days, ~12% CPU).
+        -- Fixed on main in 6955596 (#2103); drop this and the WinResized autocmd
+        -- below once v3.x has it.
+        resize_timer_interval = -1,
         default_component_configs = comp,
         window = { position = 'left', width = 30, mappings = require('ide.tree').mappings },
         filesystem = {
@@ -113,6 +118,24 @@ return {
           use_libuv_file_watcher = true, -- instant refresh on file changes
         },
       }
+      -- Replaces the disabled resize poller: right-aligned columns (git status,
+      -- diagnostics) are laid out for a width, so redraw when the tree resizes.
+      vim.api.nvim_create_autocmd('WinResized', {
+        desc = 'Redraw neo-tree after its window resizes',
+        callback = function()
+          local renderer = require 'neo-tree.ui.renderer'
+          local utils = require 'neo-tree.utils'
+          for _, state in ipairs(require('neo-tree.sources.manager')._get_all_states()) do
+            if state.win_width and renderer.tree_is_visible(state) then
+              local width = utils.get_inner_win_width(state.winid)
+              if width ~= state.win_width then
+                state.win_width = width
+                renderer.redraw(state)
+              end
+            end
+          end
+        end,
+      })
       -- Git badges must follow commits made outside the tree (terminal
       -- panel, fugitive, lazygit): those touch .git/ only, which neither
       -- buffer writes nor the file watcher (it skips .git) can see.
