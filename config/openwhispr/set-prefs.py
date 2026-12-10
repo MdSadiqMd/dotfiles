@@ -21,7 +21,7 @@ STRING = b"\x01"
 
 
 def app_running():
-    return subprocess.run(["pgrep", "-x", "OpenWhispr"], capture_output=True).returncode == 0
+    return subprocess.run(["/usr/bin/pgrep", "-x", "OpenWhispr"], capture_output=True).returncode == 0
 
 
 def main():
