@@ -347,6 +347,16 @@ let
         minute = 0;
       };
     };
+    # Spotlight and Time Machine exclusions for folders that agents and tools rewrite constantly.
+    index-exclusions = {
+      script = "jobs/index-exclusions.sh";
+      at = {
+        hour = 4;
+        minute = 15;
+      };
+      atLogin = true;
+      darwinOnly = true;
+    };
     docker-vm-trim = {
       script = "jobs/docker-vm-trim.sh";
       keepAlive = true;
@@ -401,6 +411,7 @@ in
         ];
         ProcessType = "Background";
       }
+      // lib.optionalAttrs (job.atLogin or false) { RunAtLoad = true; }
       // lib.optionalAttrs (job.keepAlive or false) {
         RunAtLoad = true;
         KeepAlive = true;
