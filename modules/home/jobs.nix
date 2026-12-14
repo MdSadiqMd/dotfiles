@@ -357,6 +357,15 @@ let
       atLogin = true;
       darwinOnly = true;
     };
+    # Slow drift that hurts long agent runs: disk space, vnode cache size, T3's state DB, file-create time.
+    agent-perf-check = {
+      script = "jobs/agent-perf-check.sh";
+      at = {
+        hour = 4;
+        minute = 20;
+      };
+      darwinOnly = true;
+    };
     docker-vm-trim = {
       script = "jobs/docker-vm-trim.sh";
       keepAlive = true;
