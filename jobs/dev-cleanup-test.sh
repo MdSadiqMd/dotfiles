@@ -17,9 +17,11 @@ mk busy/node_modules && touch "$home/busy/package-lock.json"
 mk rust/target/debug && mk rust/target/deploy && touch "$home/rust/Cargo.toml"
 mk .agents/tools/node_modules && touch "$home/.agents/tools/bun.lock"
 mk .t3/worktrees/wt/node_modules && touch "$home/.t3/worktrees/wt/pnpm-lock.yaml"
+mk .t3/scratch/old/.venv && touch "$home/.t3/scratch/old/pyproject.toml"
+mk .t3/scratch/new/.venv && touch "$home/.t3/scratch/new/pyproject.toml"
 mk .cargo/build/aa/oldhash/debug && mk .cargo/build/bb/newhash/debug
 find "$home" -exec touch -t 202001010000 {} +
-touch "$home/active/src.js" "$home/.cargo/build/bb/newhash/debug/x"
+touch "$home/active/src.js" "$home/.t3/scratch/new/main.py" "$home/.cargo/build/bb/newhash/debug/x"
 (cd "$home/busy" && exec sleep 60) &
 busy_pid=$!
 sleep 1
@@ -38,8 +40,10 @@ kept() { [ -e "$home/$1" ] || {
 gone stale/node_modules
 gone rust/target/debug
 gone .t3/worktrees/wt/node_modules
+gone .t3/scratch/old/.venv
 gone .cargo/build/aa/oldhash
 kept active/node_modules
+kept .t3/scratch/new/.venv
 kept nolock/node_modules
 kept busy/node_modules
 kept rust/target/deploy

@@ -40,9 +40,9 @@ in_use() { grep -qF "$1" <<<"$busy"; }
 locks=(package-lock.json pnpm-lock.yaml yarn.lock bun.lock bun.lockb)
 
 # Project build output. Dot-folders are skipped (agent tools live in ~/.agents/tools/node_modules),
-# except T3 worktrees.
-find "$HOME" "$HOME/.t3/worktrees" -maxdepth 7 \
-  \( -path "$HOME/Library" -o \( -path "$HOME/.*" ! -path "$HOME/.t3/worktrees*" \) \) -prune \
+# except T3 worktrees and T3 thread scratch folders.
+find "$HOME" "$HOME/.t3/worktrees" "$HOME/.t3/scratch" -maxdepth 7 \
+  \( -path "$HOME/Library" -o \( -path "$HOME/.*" ! -path "$HOME/.t3/worktrees*" ! -path "$HOME/.t3/scratch*" \) \) -prune \
   -o -type d \( -name node_modules -o -name .venv -o -name target \) -print -prune 2>/dev/null |
   while read -r dir; do
     parent=${dir%/*}
