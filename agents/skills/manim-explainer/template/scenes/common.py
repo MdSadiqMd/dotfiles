@@ -301,7 +301,7 @@ def countdown(scene, seconds=5, center=ORIGIN, radius=0.7, color=FOCUS):
     ring_bg = Circle(radius=radius, stroke_color=GREY_D, stroke_width=6).move_to(center)
     ring = always_redraw(lambda: Arc(radius=radius, start_angle=PI / 2,
                                      angle=-TAU * max(1e-3, 1 - t.get_value() / seconds),
-                                     stroke_color=color, stroke_width=8).move_to(center))
+                                     arc_center=center, stroke_color=color, stroke_width=8))
     num = always_redraw(lambda: Integer(max(1, int(np.ceil(seconds - t.get_value() - 1e-6))),
                                         font_size=48, color=color).move_to(center))
     think = T("think", 26, GREY_B).next_to(ring_bg, DOWN, buff=0.2)
