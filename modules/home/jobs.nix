@@ -366,6 +366,15 @@ let
       };
       darwinOnly = true;
     };
+    # VACUUMs T3 Code's and opencode's state DBs when they are mostly dead pages and the app is quit.
+    app-db-vacuum = {
+      script = "jobs/app-db-vacuum.sh";
+      at = {
+        hour = 4;
+        minute = 25;
+      };
+      darwinOnly = true;
+    };
     docker-vm-trim = {
       script = "jobs/docker-vm-trim.sh";
       keepAlive = true;
