@@ -52,6 +52,9 @@ LOOK_LIMIT = 0.03
 # moving on to the next older Python only repeats it: one flaky night ran this job for 6 hours that way.
 NETWORK_ERRORS = ["connection reset", "network timeout", "error sending request", "connection error",
                   "error decoding response body", "operation timed out", "dns error"]
+# After a failed upgrade the same versions are not built again for this many days. A new release of a KEY_PACKAGES
+# entry ends the wait at once; the time limit is for a fix in some smaller dependency.
+RETRY_DAYS = 7
 SELFTEST_LINES = [("c99_1", "First, the parts. | Then they move."), ("c99_2", "Now the numbers. | And we are done.")]
 
 
@@ -105,6 +108,32 @@ def resolve(stack, py):
         stop_if_offline(stack, r.stderr)
         return None
     return dict(line.split("==", 1) for line in r.stdout.splitlines() if "==" in line)
+
+
+def key_versions(cands):
+    """{python: {key package: version}} for a stack's candidates: what a build of them would test."""
+    return {py: {k: v for k, v in res.items() if k.lower() in KEY_PACKAGES} for py, res in cands}
+
+
+def read_failures():
+    file = DATA / "failed.json"
+    return json.loads(file.read_text()) if file.exists() else {}
+
+
+def remember_failure(stack, cands):
+    """Records that these versions don't work, so failed_recently() can skip them on the next daily runs."""
+    failures = read_failures()
+    failures[stack] = {"versions": key_versions(cands), "time": time.time()}
+    (DATA / "failed.json").write_text(json.dumps(failures, indent=1) + "\n")
+
+
+def failed_recently(stack, cands):
+    """True when exactly these versions already failed within RETRY_DAYS. Building and testing them on five
+    Pythons takes 10 minutes to 8 hours, and gives the same answer."""
+    last = read_failures().get(stack)
+    if last is None or last["versions"] != key_versions(cands):
+        return False
+    return time.time() - last["time"] < RETRY_DAYS * 86400
 
 
 def installed(venv):
@@ -301,7 +330,12 @@ def main():
             log(f"{stack}: already newest (Python {have['python']}, " +
                 ", ".join(f"{k} {v}" for k, v in have["packages"].items()) + ")")
             continue
-        plans[stack] = [newest, *cands]
+        cands = [newest, *cands]
+        # A missing stack is always built, and --accept-look is a person asking for the build.
+        if stack not in missing and not args.accept_look and failed_recently(stack, cands):
+            log(f"{stack}: these versions already failed; trying again when one changes or after {RETRY_DAYS} days")
+            continue
+        plans[stack] = cands
     if not plans:
         log("nothing to do")
         return
@@ -334,6 +368,7 @@ def main():
                     built[stack] = py
             if stack not in built:
                 log(f"{stack}: no Python worked; keeping the installed toolchain")
+                remember_failure(stack, cands)
                 shutil.rmtree(stage, ignore_errors=True)
                 notify(f"{stack} upgrade failed on every Python; still on the previous toolchain (see the job log)")
                 sys.exit(1)
@@ -345,6 +380,8 @@ def main():
         log(f"self-test FAILED in {failed}: {msg}")
         stop_if_offline(failed, msg)
         if failed not in plans or msg.startswith("frames changed"):
+            for stack, cands in plans.items():
+                remember_failure(stack, cands)
             shutil.rmtree(stage, ignore_errors=True)
             notify(f"upgrade held, still on the previous toolchain: {msg}")
             sys.exit(1)
