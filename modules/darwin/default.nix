@@ -43,6 +43,19 @@
     ];
   };
 
+  # Reuse one connection per host for 10 minutes: agents start a new ssh for every command, and the
+  # handshake took most of each call. A lost network is noticed after 30 s instead of hanging the
+  # command. ~/.ssh/config is read first, so a host can opt out there with `ControlMaster no`.
+  # Drop a stuck connection with `ssh -O exit <host>`.
+  programs.ssh.extraConfig = ''
+    Host *
+      ControlMaster auto
+      ControlPath ~/.ssh/cm-%C
+      ControlPersist 10m
+      ServerAliveInterval 10
+      ServerAliveCountMax 3
+  '';
+
   # Every file in /etc/resolver is treated as a domain, backups included.
   system.activationScripts.etc.text = lib.mkAfter ''
     rm -f /etc/resolver/ts.net.before-nix-darwin

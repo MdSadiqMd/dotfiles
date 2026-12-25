@@ -128,7 +128,7 @@ agent-update() { (cd ~/.agents/tools && bun add --exact "$@" && cp bun.lock node
 omp() { if [[ $* == update ]]; then agent-update @oh-my-pi/pi-coding-agent@latest; else command omp "$@"; fi }
 pi() { if [[ $* == update ]]; then agent-update @earendil-works/pi-coding-agent@latest; else command pi "$@"; fi }
 
-alias ls='ls --color'
+alias ls='ls --color=auto' # plain --color puts escape codes into $(ls) and pipes
 alias clear='clear && clear'
 
 # ASCII BOAT SHELL INTEGRATION START boat
