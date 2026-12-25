@@ -42,7 +42,9 @@ existing=()
 for dir in "${both[@]}"; do
   [ -d "$dir" ] || continue
   existing+=("$dir")
-  /usr/bin/tmutil addexclusion "$dir" || status=1
+  # Adding takes about 10 s per folder, even for one that is already excluded; asking takes 10 ms.
+  [[ $(/usr/bin/tmutil isexcluded "$dir") == "[Excluded]"* ]] ||
+    /usr/bin/tmutil addexclusion "$dir" || status=1
 done
 for dir in "${spotlight_only[@]}"; do
   [ -d "$dir" ] && existing+=("$dir")

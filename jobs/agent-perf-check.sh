@@ -49,7 +49,9 @@ crash_loops() {
 }
 while read -r loop; do warn+=("$loop"); done < <(crash_loops)
 
-scratch_gb=$(du -sk "$HOME/.t3/scratch" 2>/dev/null | awk '{print int($1 / 1048576)}')
+scratch_gb=0
+[ -d "$HOME/.t3/scratch" ] &&
+  scratch_gb=$(($(python3 "$(dirname "$0")/disk-scan.py" size "$HOME/.t3/scratch") / 1048576))
 zombies=$(ps -Ao stat= | grep -c Z)
 
 echo "$(date '+%F %T') disk_free=${free_pct}% maxvnodes=$vnodes t3_db=${db_gb}GB dead=${dead_pct}%" \
