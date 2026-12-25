@@ -18,6 +18,7 @@
 - Scheduled or background job → `modules/home/jobs.nix` + `jobs/`; never crontab or hand-made LaunchAgents.
 - Edit these rules in `agents/CLAUDE.md` only. `agents/AGENTS.md` is regenerated from it automatically.
 - Before changing the nix setup, read `~/.config/nix/CLAUDE.md`.
+- RAM is shared by every agent and app here (48 GB). Before loading a local model or starting a big job, check what is already running (`ps -axo rss,command -r | head`). Use a model a running server already holds instead of loading a second copy. Download models to the shared Hugging Face cache (`~/.cache/huggingface`), not into a project or scratch folder. When the task ends, stop the processes and servers you started, and name any you leave running.
 
 # Code style
 
