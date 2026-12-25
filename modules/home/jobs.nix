@@ -357,7 +357,8 @@ let
       atLogin = true;
       darwinOnly = true;
     };
-    # Slow drift that hurts long agent runs: disk space, vnode cache size, T3's state DB, file-create time.
+    # Slow drift that hurts long agent runs: disk space, vnode cache size, T3's state DB, file-create time,
+    # crash-looping services.
     agent-perf-check = {
       script = "jobs/agent-perf-check.sh";
       at = {
@@ -375,9 +376,9 @@ let
       };
       darwinOnly = true;
     };
-    # Docker Desktop VM: drops guest file cache while running, caps its memory limit while stopped.
-    docker-vm-trim = {
-      script = "jobs/docker-vm-trim.sh";
+    # Docker Desktop VM: Kubernetes off (so an idle VM stops) and a memory cap, set while Docker is quit.
+    docker-vm-limits = {
+      script = "jobs/docker-vm-limits.sh";
       keepAlive = true;
       darwinOnly = true;
     };

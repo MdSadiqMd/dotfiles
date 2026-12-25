@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Daily canary for the slow drift that hurts long agent runs. Logs one line, so the log is the
-# trend, and posts a notification only when a limit is crossed.
+# Daily canary for the slow drift that hurts long agent runs, and for crash-looping services. Logs one
+# line, so the log is the trend, and posts a notification only when a limit is crossed.
 set -u
 warn=()
 
@@ -23,13 +23,31 @@ if [ -f "$db" ]; then
   [ "$db_gb" -ge 4 ] && [ "$dead_pct" -ge 50 ] && warn+=("T3 state DB ${db_gb} GB, ${dead_pct}% dead: quit T3, run just vacuum-apps")
 fi
 
-# 3000 empty files created and removed took ~200 ms when this was written.
+# 3000 empty files created and removed. This job runs at background priority, where it takes 640-760 ms
+# on an idle Mac and up to 2 s next to the other nightly jobs (~200 ms in a normal shell).
 canary=$(mktemp -d "$HOME/.cache/agent-perf-canary.XXXXXX")
 start=${EPOCHREALTIME/./}
 for i in {1..3000}; do : >"$canary/$i"; done
 rm -rf "$canary"
 create_ms=$(((${EPOCHREALTIME/./} - start) / 1000))
-[ "$create_ms" -gt 1000 ] && warn+=("file create canary ${create_ms} ms")
+[ "$create_ms" -gt 4000 ] && warn+=("file create canary ${create_ms} ms")
+
+# A service that keeps failing is restarted by launchd forever, unseen: one ran 141,000 times over 11
+# weeks because its folder had been deleted. Apple's own services are left out.
+CRASH_LOOP_RUNS=200
+crash_loops() {
+  local domain label
+  for domain in system "gui/$(id -u)"; do
+    launchctl print "$domain" | awk '/services = {/ {listed = 1; next} listed && /^\t}/ {exit} listed {print $3}' |
+      grep -v '^com\.apple\.' | while read -r label; do
+      launchctl print "$domain/$label" 2>/dev/null | awk -v label="$label" -v limit="$CRASH_LOOP_RUNS" '
+        $1 == "runs" {runs = $3}
+        /last exit code = / {exit_code = $5 + 0}
+        END {if (runs >= limit && exit_code != 0) print label " failed and restarted " runs " times"}'
+    done
+  done
+}
+while read -r loop; do warn+=("$loop"); done < <(crash_loops)
 
 scratch_gb=$(du -sk "$HOME/.t3/scratch" 2>/dev/null | awk '{print int($1 / 1048576)}')
 zombies=$(ps -Ao stat= | grep -c Z)
