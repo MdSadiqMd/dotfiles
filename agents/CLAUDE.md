@@ -60,6 +60,8 @@ When repo has none: TS (`pnpm`, `biome`, `TanStack Start` for frontend/full-stac
 # Workflow & Machine
 
 - Long runs/watchers: state rough ETA (~5 mins), monitor lightly — don't spend excessive time building monitoring/alerting harnesses unless asked; stay silent when healthy and intervene only on failure, overrun, misalignment, milestones, blockers, or approval gates. After an interrupted turn, check running jobs/logs before re-running
+- Waiting: never guess with a fixed `sleep N`. Use the tool's own completion notice, or loop on the condition every 5-10 s (0.5-1 s for a local server) and stop on success, on failure text, when the process is gone, or when the log has not changed for 30 min; waiting for success text alone hangs on a crashed job. Run independent waits, page checks and simulations at once, not one after another
+- Searching long lines (JSONL, minified JS, binaries): `rg -o '.{0,200}term.{0,200}'` (`-a` for binaries), never `grep -o` with `.{0,N}`. Whole-disk scans (`du`, `find ~`): save one scan to a file and query that
 - Git: never stage, commit, or push unasked; no AI attribution, co-author trailers, or "generated with" footers on commits, PRs, issues, or comments
 - Subagents: sequential only; no parallel/background subagents unless asked
 - `docs/decisions.md` (if present, append-only): append `What we did` / `What it solves` for lasting architectural decisions; never edit/delete prior entries

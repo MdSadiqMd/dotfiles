@@ -49,6 +49,24 @@ crash_loops() {
 }
 while read -r loop; do warn+=("$loop"); done < <(crash_loops)
 
+# A Claude Code hook runs before or after every tool call, so a slow one taxes all of them: one that
+# took 3 s per call cost 61 hours over two months, unnoticed. Prints only the program's name: the
+# recorded command line can hold keys.
+SLOW_HOOK_MS=1000
+SLOW_HOOK_MIN_RUNS=20
+slow_hooks() {
+  local since=$1
+  find "$HOME/.claude/projects" -name '*.jsonl' -mtime -2 -exec grep -hF '"durationMs":' {} + |
+    jq -cR --arg since "$since" 'fromjson? | select(.timestamp? > $since) | .attachment?
+      | select(.type? == "hook_success") | {hookEvent, command, durationMs}' |
+    jq -rs --argjson limit "$SLOW_HOOK_MS" --argjson min_runs "$SLOW_HOOK_MIN_RUNS" '
+      group_by([.hookEvent, .command])[] | select(length >= $min_runs)
+      | (map(.durationMs) | sort) as $ms | $ms[length / 2 | floor] as $median | select($median > $limit)
+      | (.[0].command | split(" ") | map(select(contains("=") | not)) | .[0] // "?" | split("/") | last) as $program
+      | "Claude \(.[0].hookEvent) hook \($program) takes \($median / 100 | round / 10) s per call, \($ms | add / 360000 | round / 10) h in a day"'
+}
+while read -r hook; do warn+=("$hook"); done < <(slow_hooks "$(/bin/date -u -v-1d '+%Y-%m-%dT%H:%M:%SZ')")
+
 scratch_gb=$(du -sk "$HOME/.t3/scratch" 2>/dev/null | awk '{print int($1 / 1048576)}')
 zombies=$(ps -Ao stat= | grep -c Z)
 

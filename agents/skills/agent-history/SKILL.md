@@ -19,5 +19,6 @@ python3 -I $S show <id> --tools             # plus tool calls and results
 ```
 
 - Inside T3 Code, `t3_thread_read` also reads T3 threads.
-- Transcripts are long: read the end first (`tail`), then search inside with `grep -n`.
+- Transcripts are long: read the end first (`tail`), then search inside with `rg -n`.
+- To see text around a match in a raw `.jsonl` (or minified JS, or a binary with `-a`): `rg -o '.{0,200}term.{0,200}' file`. The same pattern in macOS `grep -oE` ran past 20 s on a 75 MB transcript; `rg` took 0.01 s.
 - Summarize what was decided and what is left; don't paste the transcript back.
