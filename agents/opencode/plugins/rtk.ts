@@ -205,6 +205,7 @@ const RtkOpenCodePlugin = {
 
   // OpenCode 2.x entrypoint: `{tool, sessionID, agent, messageID, id, input}`.
   async setup(ctx: any) {
+    if (process.env.RTK_ENABLED !== "1") return
     if (!(await ensureRtkUsable())) return
     await ctx?.tool?.hook?.("execute.before", (e: any) =>
       handleToolHook(e?.tool, e?.input, typeof e?.agent === "string" ? e.agent : undefined)
@@ -214,6 +215,7 @@ const RtkOpenCodePlugin = {
   // OpenCode 1.x entrypoint: `{tool, sessionID, callID}` — no agent field, so
   // an agent-scoped ask stays silenced here.
   async server() {
+    if (process.env.RTK_ENABLED !== "1") return {}
     if (!(await ensureRtkUsable())) return {}
     return {
       "tool.execute.before": (input: any, output: any) =>

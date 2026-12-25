@@ -17,18 +17,12 @@
     ]
   },
   "model": "opus",
+  "attribution": {
+    "commit": "",
+    "pr": "",
+    "sessionUrl": false
+  },
   "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "rtk hook claude"
-          }
-        ]
-      }
-    ],
     "SessionStart": [
       {
         "matcher": "*",
@@ -44,7 +38,7 @@
   },
   "enabledPlugins": {
     "beads@beads-marketplace": true,
-    "caveman@caveman": true,
+    "caveman@caveman": false,
     "gopls-lsp@claude-plugins-official": true,
     "localstack@localstack-dev": true,
     "rust-analyzer-lsp@claude-plugins-official": true,
@@ -70,7 +64,7 @@
       }
     }
   },
-  "effortLevel": "medium",
+  "effortLevel": "high",
   "modelSettings": {
     "claude-opus-5-5": {
       "effortLevel": "high"

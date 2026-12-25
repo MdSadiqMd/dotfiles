@@ -12,6 +12,22 @@
     }
   },
   "providers": {
+    "local-mlx": {
+      "name": "Local MLX",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "http://127.0.0.1:8097/v1",
+        "apiKey": "local"
+      },
+      "models": {
+        "gpt-oss-20b-layer21-demo": {
+          "name": "GPT OSS 20B steered",
+          "capabilities": { "tools": false },
+          "limit": { "context": 65536, "input": 61440, "output": 4096 },
+          "cost": { "input": 0, "output": 0 }
+        }
+      }
+    },
     "gateway": {
       "name": "gateway",
       "package": "@opencode/ai/providers/openai-compatible",

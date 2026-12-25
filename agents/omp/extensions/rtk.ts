@@ -92,6 +92,7 @@ function registerRtkUnavailableNotice(pi: ExtensionAPI) {
 }
 
 export default async function (pi: ExtensionAPI) {
+  if (process.env.RTK_ENABLED !== "1") return
   const reportRtkUnavailable = registerRtkUnavailableNotice(pi)
 
   // Probe rtk version at load time; disables extension if missing or too old.
