@@ -129,7 +129,11 @@ def render(key, q):
     share_tex(cache / "Tex", pull=True)
     cfg = ROOT / "media" / f"manim_{key}.cfg"
     cfg.parent.mkdir(exist_ok=True)
-    cfg.write_text(f"[CLI]\ntex_dir = {cache / 'Tex'}\ntext_dir = {cache / 'texts'}\n")
+    # By default Manim stops drawing after every animation until its clip is encoded; each clip is a file of its own,
+    # so letting a few overlap changes no byte. A 1080p encoder holds ~300 MB, hence fewer of them. Manim also asks
+    # PyPI for a newer version after each render, waiting up to 10 s; setup.py takes care of upgrades.
+    cfg.write_text(f"[CLI]\ntex_dir = {cache / 'Tex'}\ntext_dir = {cache / 'texts'}\n"
+                   f"max_inflight_encoders = {2 if q in FINAL else 4}\nnotify_outdated_version = False\n")
     # "p" = 1080p at 30 fps: final quality at half the render time of 1080p60.
     qflags = {"p": ["-qh", "--frame_rate", "30"], "lint": ["-ql", "--dry_run"]}.get(q, [f"-q{q}"])
     cmd = ["manim", "render", *qflags, "--disable_caching", "--config_file", str(cfg),
