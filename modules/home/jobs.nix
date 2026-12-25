@@ -375,6 +375,7 @@ let
       };
       darwinOnly = true;
     };
+    # Docker Desktop VM: drops guest file cache while running, caps its memory limit while stopped.
     docker-vm-trim = {
       script = "jobs/docker-vm-trim.sh";
       keepAlive = true;

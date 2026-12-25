@@ -48,6 +48,10 @@ WHEELS_ONLY = ["numpy", "av", "pillow", "manimpango", "scipy", "skia-pathops", "
 # 0.22.1 give 0.0 (the self-test's timings are fixed); one text block 1 px off gives 0.12, a missing name label
 # 0.12, a missing image 0.77. So any visible change holds the upgrade until a person has looked (--accept-look).
 LOOK_LIMIT = 0.03
+# How uv and httpx word a failed download. A network failure says nothing about whether a Python works, so
+# moving on to the next older Python only repeats it: one flaky night ran this job for 6 hours that way.
+NETWORK_ERRORS = ["connection reset", "network timeout", "error sending request", "connection error",
+                  "error decoding response body", "operation timed out", "dns error"]
 SELFTEST_LINES = [("c99_1", "First, the parts. | Then they move."), ("c99_2", "Now the numbers. | And we are done.")]
 
 
@@ -57,6 +61,16 @@ def log(msg):
 
 def run(cmd, timeout=3600, **kw):
     return subprocess.run([str(c) for c in cmd], capture_output=True, text=True, timeout=timeout, **kw)
+
+
+def stop_if_offline(stack, err):
+    """Ends the run when `err` is a network failure; the next daily run tries again."""
+    text = err.lower()
+    if not any(pattern in text for pattern in NETWORK_ERRORS):
+        return
+    log(f"{stack}: network failed, keeping what is installed until the next run: {err.strip()[-300:]}")
+    shutil.rmtree(DATA / ".stage", ignore_errors=True)
+    sys.exit(1)
 
 
 def build_env():
@@ -88,6 +102,7 @@ def resolve(stack, py):
         cmd += ["--only-binary", p]
     r = run(cmd, input="\n".join(STACKS[stack]), timeout=300)
     if r.returncode:
+        stop_if_offline(stack, r.stderr)
         return None
     return dict(line.split("==", 1) for line in r.stdout.splitlines() if "==" in line)
 
@@ -271,19 +286,22 @@ def main():
     for stack in STACKS:
         if not (args.upgrade or stack in missing):
             continue
-        cands = [(py, res) for py in pythons() if (res := resolve(stack, py))]
-        if not cands:
+        # Lazy: on most days the newest candidate is already installed, so one resolve per stack is enough.
+        # Older Pythons are resolved only when an upgrade is actually needed.
+        cands = ((py, res) for py in pythons() if (res := resolve(stack, py)))
+        newest = next(cands, None)
+        if newest is None:
             log(f"{stack}: nothing resolves on any Python; keeping what is installed")
             continue
         have = current.get(stack, {})
-        best_py, best = cands[0]
+        best_py, best = newest
         same = (have.get("python", "").startswith(best_py + ".") and all(
             have.get("packages", {}).get(k.lower()) == v for k, v in best.items() if k.lower() in KEY_PACKAGES))
         if stack not in missing and same:
             log(f"{stack}: already newest (Python {have['python']}, " +
                 ", ".join(f"{k} {v}" for k, v in have["packages"].items()) + ")")
             continue
-        plans[stack] = cands
+        plans[stack] = [newest, *cands]
     if not plans:
         log("nothing to do")
         return
@@ -309,6 +327,7 @@ def main():
                     f"{k} {v}" for k, v in res.items() if k.lower() in KEY_PACKAGES) + ")")
                 err = build(stack, py, stage / stack)
                 if err:
+                    stop_if_offline(stack, err)
                     log(f"{stack}: {err}")
                     tries[stack] += 1
                 else:
@@ -324,6 +343,7 @@ def main():
             log(msg)
             break
         log(f"self-test FAILED in {failed}: {msg}")
+        stop_if_offline(failed, msg)
         if failed not in plans or msg.startswith("frames changed"):
             shutil.rmtree(stage, ignore_errors=True)
             notify(f"upgrade held, still on the previous toolchain: {msg}")
