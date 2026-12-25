@@ -57,9 +57,12 @@ fi
 export ERL_AFLAGS="-kernel shell_history enabled"
 export GPG_TTY=$TTY
 
+# envman's load.sh starts with four `touch`es of its own files, a new process each: only create missing ones.
+touch() { local arg; for arg; do [[ $arg == -* || -e $arg ]] || { command touch "$@"; return } done }
 for f in $HOME/.config/envman/load.sh $HOME/.mesh/env $HOME/.local/bin/env $HOME/.local/bin/watcher-env; do
   [[ -r $f ]] && . $f
 done
+unfunction touch
 
 [[ -e ~/.zsh_history && ! -w ~/.zsh_history ]] && { rm -f ~/.zsh_history; touch ~/.zsh_history; }
 HISTFILE=~/.zsh_history
@@ -70,7 +73,26 @@ setopt appendhistory sharehistory hist_ignore_space hist_ignore_all_dups hist_sa
 # Plugin paths come from nix (modules/home/zsh.nix), pinned by flake.lock.
 typeset -gA zplugin
 [[ -r ~/.local/share/zsh/plugins.zsh ]] && source ~/.local/share/zsh/plugins.zsh
-zsource() { [[ -r $zplugin[$1] ]] && source $zplugin[$1] }
+
+# zsh parses a plugin's source on every start (345 KB for p10k alone) unless a compiled copy lies next to it. The nix
+# store is read-only and compiled files fit one zsh version (macOS's and nix's differ), so each pair gets its own copy.
+use_compiled_copy() {
+  local store=${zplugin[$1]:h} plugins=${XDG_CACHE_HOME:-$HOME/.cache}/zsh/plugins file
+  local copy=$plugins/$ZSH_VERSION-${${store#/nix/store/}//\//-}
+  if [[ ! -d $copy ]]; then
+    # One shell builds it. Others starting now, or without a writable cache, use the original.
+    mkdir -p $plugins 2>/dev/null && mkdir $copy.building 2>/dev/null || return
+    cp -RL $store/. $copy.building && chmod -R u+w $copy.building || return
+    for file in $copy.building/**/*.zsh(N) $copy.building/*.zsh-theme(N); do zcompile -R -- $file.zwc $file; done
+    mv $copy.building $copy
+  fi
+  zplugin[$1]=$copy/${zplugin[$1]:t}
+}
+zsource() {
+  [[ -r $zplugin[$1] ]] || return
+  use_compiled_copy $1
+  source $zplugin[$1] # no locals here: plugins set variables of their own
+}
 
 # Source a command's generated init script from a cache keyed on the binary's
 # install dir (a nix store hash or a Homebrew version), so upgrades refresh it.
@@ -85,16 +107,26 @@ cached_eval() {
 zsource p10k
 fpath=($zplugin[completions] $fpath)
 
-# Full compinit check at most once a day.
-autoload -Uz compinit
+# compinit scans 2,000 completion files. Reuse its last answer until a completion folder changes, or for a day. Nix
+# folders all carry the date 1970, so a new version is seen by its path.
+autoload -Uz compinit bashcompinit
 () {
   setopt local_options extendedglob
-  if [[ -n ${ZDOTDIR:-$HOME}/.zcompdump(#qN.mh+24) || ! -e ${ZDOTDIR:-$HOME}/.zcompdump ]]; then
-    compinit
+  local dump=${XDG_CACHE_HOME:-$HOME/.cache}/zsh/zcompdump-$ZSH_VERSION folders=${(F)fpath:A} folder
+  local -a fresh=($dump(N.mh-24))
+  [[ -r $dump.folders && $(<$dump.folders) == $folders ]] || fresh=()
+  for folder in $fpath; do [[ $folder -nt $dump ]] && fresh=(); done
+  if (( $#fresh )); then
+    compinit -C -d $dump
   else
-    compinit -C
+    mkdir -p ${dump:h}
+    rm -f $dump
+    compinit -d $dump
+    zcompile -R $dump.$$.zwc $dump 2>/dev/null && mv -f $dump.$$.zwc $dump.zwc # whole, for shells starting now
+    print -r -- $folders >|$dump.folders
   fi
 }
+bashcompinit
 zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}'
 zstyle ':completion:*' list-colors "${(s.:.)LS_COLORS}"
 zstyle ':completion:*' menu no

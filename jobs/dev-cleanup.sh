@@ -9,9 +9,10 @@ set -u
 PATH="$PATH:/usr/local/bin" # docker
 DAYS=30
 dry=${DRY_RUN:-}
+disk_scan=$(dirname "$0")/disk-scan.py # parallel du and find
 
 log() { echo "$(date '+%F %T') $*"; }
-gb() { du -sk "$1" 2>/dev/null | awk '{print int($1 / 1048576)}'; }
+gb() { echo $(($(python3 "$disk_scan" size "$1") / 1048576)); }
 remove() {
   log "remove $(du -sh "$1" 2>/dev/null | cut -f1) $1${2:+ ($2)}"
   [ -n "$dry" ] || rm -rf "$1"
@@ -21,8 +22,24 @@ recent() {
   [ -n "$(find "$1" -maxdepth "${2:-5}" \( -name node_modules -o -name target -o -name .venv -o -name .git \) -prune \
     -o -type f -mtime -"$DAYS" -print -quit 2>/dev/null)" ]
 }
-# A monorepo counts as one project, so a quiet package inside an active repo keeps its deps.
-project_root() { git -C "$1" rev-parse --show-toplevel 2>/dev/null || echo "$1"; }
+# Sets $root. A monorepo counts as one project, so a quiet package inside an active repo keeps its deps.
+# Every folder below one .git has the same answer, so git is asked once per repo.
+declare -A repo_roots
+project_root() {
+  local repo=$1
+  while [ -n "$repo" ] && [ ! -e "$repo/.git" ] && [ ! -e "$repo/HEAD" ]; do repo=${repo%/*}; done
+  # Not `[ -v "repo_roots[$repo/]" ]`: that would run a folder name such as $(...) as a command.
+  [ -n "${repo_roots["$repo/"]+known}" ] ||
+    repo_roots["$repo/"]=$(git -C "${repo:-/}" rev-parse --show-toplevel 2>/dev/null)
+  root=${repo_roots["$repo/"]:-$1}
+}
+declare -A project_recent
+recent_project() {
+  if [ -z "${project_recent[$1]+known}" ]; then
+    if recent "$1"; then project_recent[$1]=yes; else project_recent[$1]=no; fi
+  fi
+  [ "${project_recent[$1]}" = yes ]
+}
 has() {
   local dir=$1 f
   shift
@@ -41,18 +58,16 @@ locks=(package-lock.json pnpm-lock.yaml yarn.lock bun.lock bun.lockb)
 
 # Project build output. Dot-folders are skipped (agent tools live in ~/.agents/tools/node_modules),
 # except T3 worktrees and T3 thread scratch folders.
-find "$HOME" "$HOME/.t3/worktrees" "$HOME/.t3/scratch" -maxdepth 7 \
-  \( -path "$HOME/Library" -o \( -path "$HOME/.*" ! -path "$HOME/.t3/worktrees*" ! -path "$HOME/.t3/scratch*" \) \) -prune \
-  -o -type d \( -name node_modules -o -name .venv -o -name target \) -print -prune 2>/dev/null |
+python3 "$disk_scan" artifacts 7 "$HOME" "$HOME/.t3/worktrees" "$HOME/.t3/scratch" |
   while read -r dir; do
     parent=${dir%/*}
-    root=$(project_root "$parent")
+    project_root "$parent"
     case ${dir##*/} in
       node_modules) has "$parent" "${locks[@]}" || has "$root" "${locks[@]}" || continue ;;
       .venv) has "$parent" pyproject.toml uv.lock setup.py requirements.txt || continue ;;
       target) [ -f "$parent/Cargo.toml" ] || continue ;;
     esac
-    recent "$root" && continue
+    recent_project "$root" && continue
     in_use "$root" && {
       log "keep $dir: project idle but in use"
       continue
@@ -70,11 +85,12 @@ find "$HOME" "$HOME/.t3/worktrees" "$HOME/.t3/scratch" -maxdepth 7 \
 # Cargo intermediates (config/cargo/config.toml puts them here, one folder per workspace).
 # A workspace past 50 GB is rebuilt from scratch rather than left to grow without bound.
 cargo_running=$(pgrep -x cargo || pgrep -x rustc)
+[ -d "$HOME/.cargo/build" ] && cargo_gb=$(gb "$HOME/.cargo/build") || cargo_gb=0
 for dir in "$HOME"/.cargo/build/*/*; do
   [ -d "$dir" ] || continue
   if ! recent "$dir" 4; then
     remove "$dir" "cargo build dir idle ${DAYS}d"
-  elif [ -z "$cargo_running" ] && [ "$(gb "$dir")" -ge 50 ]; then
+  elif [ -z "$cargo_running" ] && [ "$cargo_gb" -ge 50 ] && [ "$(gb "$dir")" -ge 50 ]; then
     remove "$dir" "cargo build dir over 50 GB"
   fi
 done
