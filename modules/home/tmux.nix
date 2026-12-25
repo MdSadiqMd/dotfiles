@@ -10,20 +10,11 @@ in
     run-shell "${pkgs.tmuxPlugins.continuum.rtp} >/dev/null 2>&1"
   '';
 
-  # Start the server at login so continuum restores the last save.
-  launchd.agents.tmux = lib.mkIf pkgs.stdenv.isDarwin {
-    enable = true;
-    config = {
-      ProgramArguments = [
-        tmux
-        "start-server"
-      ];
-      RunAtLoad = true;
-      # The server daemonizes; don't kill it when this job exits.
-      AbandonProcessGroup = true;
-      EnvironmentVariables.PATH = "${pkgs.tmux}/bin:/run/current-system/sw/bin:/usr/bin:/bin:/usr/sbin:/sbin";
-    };
-  };
+  # macOS: no login agent. A server that launchd starts has no Developer Tools grant, so
+  # Gatekeeper checks every new binary or script run in its panes: 286 ms each, against
+  # 4 ms for a server started from a terminal or T3 Code (measured 2026-12-25). The first
+  # `tmux` from Ghostty starts the server instead, and continuum restores the last save
+  # then (@continuum-restore in tmux.conf).
 
   # Not "tmux.service": continuum (boot off) runs `systemctl --user disable tmux.service`
   # at server start, which deletes a linked unit of that name mid-start.
