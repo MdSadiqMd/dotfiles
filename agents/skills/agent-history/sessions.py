@@ -12,6 +12,7 @@ import glob
 import json
 import os
 import sqlite3
+import subprocess
 import sys
 
 HOME = os.path.expanduser("~")
@@ -68,10 +69,6 @@ def search_t3(db, text, limit):
     return [("t3", i, t, d, day(ts)) for i, t, d, ts in rows]
 
 
-def claude_files():
-    return glob.glob(f"{CLAUDE_DIR}/*/*.jsonl")
-
-
 def first_user_text(path):
     for line in open(path, errors="ignore"):
         try:
@@ -86,12 +83,20 @@ def first_user_text(path):
 
 
 def search_claude(text, limit):
-    needle = text.lower()
-    hits = []
-    for path in claude_files():
-        with open(path, errors="ignore") as f:
-            if needle in f.read().lower():
-                hits.append((os.path.getmtime(path), path))
+    if not os.path.isdir(CLAUDE_DIR):
+        return []
+    # ripgrep streams each transcript and stops at its first match. Reading whole files into Python
+    # (some are 250 MB, 5 GB in all) peaked at 8 GB of RAM and 15 s per search; this takes ~13 MB and
+    # under a second on one core. --max-depth 2 keeps it to <project>/<session>.jsonl, as before.
+    found = subprocess.run(
+        ["rg", "--files-with-matches", "--ignore-case", "--fixed-strings", "--no-ignore", "--threads", "1",
+         "--max-depth", "2", "--glob", "*.jsonl", "--", text, CLAUDE_DIR],
+        capture_output=True, text=True,
+    )
+    # Exit code 1 means no file matched; 2 means some file could not be read, but the matches still count.
+    if found.returncode > 1:
+        print(found.stderr.strip(), file=sys.stderr)
+    hits = [(os.path.getmtime(path), path) for path in found.stdout.splitlines()]
     out = []
     for mtime, path in sorted(hits, reverse=True)[:limit]:
         cwd, title = first_user_text(path)
