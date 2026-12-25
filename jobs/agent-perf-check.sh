@@ -11,7 +11,8 @@ free_pct=$(df -k /System/Volumes/Data | awk 'NR==2 {print int($4 * 100 / ($3 + $
 vnodes=$(sysctl -n kern.maxvnodes)
 [ "$vnodes" -lt 2000000 ] && warn+=("kern.maxvnodes is back to $vnodes")
 
-# T3 Code never shrinks its state DB; dead pages only go away with a VACUUM while T3 is quit.
+# T3 Code never shrinks its state DB; dead pages only go away with a VACUUM while T3 is quit
+# (jobs/app-db-vacuum.sh does it when T3 is not running).
 db="$HOME/.t3/userdata/statev2.sqlite"
 db_gb=0 dead_pct=0
 if [ -f "$db" ]; then
@@ -19,7 +20,7 @@ if [ -f "$db" ]; then
     'pragma page_count; pragma freelist_count; pragma page_size' | tr '\n' ' ')
   db_gb=$((pages * page_size / 1073741824))
   dead_pct=$((dead * 100 / pages))
-  [ "$db_gb" -ge 4 ] && [ "$dead_pct" -ge 50 ] && warn+=("T3 state DB ${db_gb} GB, ${dead_pct}% dead: vacuum it")
+  [ "$db_gb" -ge 4 ] && [ "$dead_pct" -ge 50 ] && warn+=("T3 state DB ${db_gb} GB, ${dead_pct}% dead: quit T3, run just vacuum-apps")
 fi
 
 # 3000 empty files created and removed took ~200 ms when this was written.

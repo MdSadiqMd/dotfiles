@@ -34,6 +34,10 @@ rebuild:
 clean:
     jobs/dev-cleanup.sh
 
+# Compact T3 Code's and opencode's state DBs; quit both apps first (the app-db-vacuum job skips a DB that is open)
+vacuum-apps:
+    jobs/app-db-vacuum.sh
+
 # Edit encrypted secrets (the first run writes a key backup outside the repo)
 secrets:
     #!/usr/bin/env bash
