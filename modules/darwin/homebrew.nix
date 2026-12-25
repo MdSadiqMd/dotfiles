@@ -47,7 +47,11 @@ in
   environment.variables = {
     ANDROID_HOME = "/opt/homebrew/share/android-commandlinetools";
     JAVA_HOME = "/opt/homebrew/opt/openjdk@17";
+    XCODE_XCCONFIG_FILE = "/etc/xcode/compilation-cache.xcconfig";
   };
+  # In /etc, not linked from home: xcodebuild refuses to build when the file above is missing.
+  environment.etc."xcode/compilation-cache.xcconfig".source =
+    ../../config/xcode/compilation-cache.xcconfig;
 
   homebrew = {
     enable = true;

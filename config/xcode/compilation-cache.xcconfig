@@ -1,0 +1,6 @@
+// Every command-line xcodebuild reads this through XCODE_XCCONFIG_FILE (modules/darwin/homebrew.nix).
+// A clean build folder or a second checkout reuses files compiled before; without this each one
+// compiles everything again. To rule it out: XCODE_XCCONFIG_FILE= xcodebuild ...
+COMPILATION_CACHE_ENABLE_CACHING = YES
+COMPILATION_CACHE_CAS_PATH = $(HOME)/Library/Caches/XcodeCompilationCache
+COMPILATION_CACHE_LIMIT_SIZE = 20G
