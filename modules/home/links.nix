@@ -60,6 +60,8 @@ in
   ]
   // lib.optionalAttrs vars.isDarwin {
     ".hammerspoon/init.lua" = link "config/hammerspoon/init.lua";
+    # Read-only copy, not a link: people put signing keys and tokens in this file, and the repo is public.
+    ".gradle/gradle.properties".source = ../../config/gradle/gradle.properties;
     ".zsh_sessions" = link "config/zsh/sessions";
   };
 }
