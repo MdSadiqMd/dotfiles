@@ -4,6 +4,7 @@
   python3 tools/assemble.py -q l       # quick full-length preview, not loudness-mastered -> review/full_preview.mp4
 """
 import argparse
+import hashlib
 import json
 import subprocess
 import sys
@@ -64,10 +65,7 @@ def main():
         if final:
             # Two-pass EBU R128 loudnorm (it runs at 192 kHz inside: most of the assembly time, so only the final
             # pays it; the -q l preview is for the freeze report and the sync check, and keeps Manim's levels).
-            measure = subprocess.run(["ffmpeg", "-hide_banner", "-i", str(ja), "-af",
-                                      f"loudnorm={TARGET}:print_format=json", "-f", "null", "-"],
-                                     capture_output=True, text=True).stderr
-            stats = json.loads(measure[measure.rindex("{"):measure.rindex("}") + 1])
+            stats = measure(ja, args.ep or "final")
             audio = ["-af", f"loudnorm={TARGET}:measured_I={stats['input_i']}:measured_TP={stats['input_tp']}:"
                             f"measured_LRA={stats['input_lra']}:measured_thresh={stats['input_thresh']}:"
                             f"offset={stats['target_offset']}:linear=true", "-ar", "48000"]
@@ -86,6 +84,24 @@ def main():
           f"decoded audio {audio_s:.2f} s vs video {vdur:.2f} s")
     if abs(audio_s - vdur) > 0.15:
         raise SystemExit("audio/video length mismatch: sync is broken")
+
+
+def measure(joined, name):
+    """First loudnorm pass: the loudness of the whole film. Half of the assembly time, so its numbers are kept and
+    reused until the sound changes (a fix to the picture alone leaves every sample as it was)."""
+    digest = hashlib.sha1((TARGET + run(["ffmpeg", "-version"]).stdout).encode())
+    with open(joined, "rb") as pcm:
+        while chunk := pcm.read(1 << 20):
+            digest.update(chunk)
+    kept = ROOT / "media" / "loudness" / f"{name}-{digest.hexdigest()}.json"
+    if kept.exists():
+        return json.loads(kept.read_text())
+    log = run(["ffmpeg", "-hide_banner", "-i", str(joined), "-af", f"loudnorm={TARGET}:print_format=json",
+               "-f", "null", "-"]).stderr
+    stats = json.loads(log[log.rindex("{"):log.rindex("}") + 1])
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    kept.write_text(json.dumps(stats))
+    return stats
 
 
 def decoded_seconds(path):

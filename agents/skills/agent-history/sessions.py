@@ -14,11 +14,13 @@ import os
 import sqlite3
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 HOME = os.path.expanduser("~")
 OPENCODE_DB = f"{HOME}/.local/share/opencode/opencode.db"
 T3_DB = f"{HOME}/.t3/userdata/statev2.sqlite"
 CLAUDE_DIR = f"{HOME}/.claude/projects"
+SCAN_THREADS = min(8, os.cpu_count() or 1)
 
 
 def connect(path):
@@ -41,19 +43,41 @@ def like(text):
     return "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
 
-def search_opencode(db, text, limit):
-    rows = db.execute(
-        """select s.id, s.title, s.directory, max(p.time_created) from part p
-           join session s on s.id = p.session_id
-           where (p.data like ? escape '\\' or s.title like ? escape '\\')
-             and s.title not like 'T3 Code generate%'
-           group by s.id order by 4 desc limit ?""",
-        (like(text), like(text), limit),
-    )
-    return [("opencode", i, t, d, day(ts)) for i, t, d, ts in rows]
+def search_opencode(text, limit):
+    db = connect(OPENCODE_DB)
+    if not db:
+        return []
+    first, last = db.execute("select min(rowid), max(rowid) from part").fetchone()
+    if first is None:
+        return []
+
+    # SQLite runs one query on one core, so the 400 MB of parts are split by row between connections.
+    def latest_matches(start):
+        return connect(OPENCODE_DB).execute(
+            """select session_id, max(time_created) from part
+               where rowid between ? and ?
+                 and (data like ? escape '\\'
+                      or session_id in (select id from session where title like ? escape '\\'))
+               group by session_id""",
+            (start, start + step - 1, like(text), like(text)),
+        ).fetchall()
+
+    step = (last - first) // SCAN_THREADS + 1
+    latest = {}
+    with ThreadPoolExecutor(SCAN_THREADS) as pool:
+        for matches in pool.map(latest_matches, range(first, last + 1, step)):
+            for session, ts in matches:
+                latest[session] = max(ts, latest.get(session, ts))
+    sessions = db.execute("select id, title, directory from session where title not like 'T3 Code generate%'")
+    rows = [(i, t, d, latest[i]) for i, t, d in sessions if i in latest]
+    rows.sort(key=lambda row: (-row[3], row[0]))
+    return [("opencode", i, t, d, day(ts)) for i, t, d, ts in rows[:limit]]
 
 
-def search_t3(db, text, limit):
+def search_t3(text, limit):
+    db = connect(T3_DB)
+    if not db:
+        return []
     phrase = '"' + text.replace('"', '""') + '"'
     rows = db.execute(
         """select t.thread_id, t.title, coalesce(p.workspace_root, ''), max(m.created_at)
@@ -86,11 +110,11 @@ def search_claude(text, limit):
     if not os.path.isdir(CLAUDE_DIR):
         return []
     # ripgrep streams each transcript and stops at its first match. Reading whole files into Python
-    # (some are 250 MB, 5 GB in all) peaked at 8 GB of RAM and 15 s per search; this takes ~13 MB and
-    # under a second on one core. --max-depth 2 keeps it to <project>/<session>.jsonl, as before.
+    # (some are 250 MB, 5 GB in all) peaked at 8 GB of RAM and 15 s per search; this takes ~20 MB and
+    # well under a second. --max-depth 2 keeps it to <project>/<session>.jsonl, as before.
     found = subprocess.run(
-        ["rg", "--files-with-matches", "--ignore-case", "--fixed-strings", "--no-ignore", "--threads", "1",
-         "--max-depth", "2", "--glob", "*.jsonl", "--", text, CLAUDE_DIR],
+        ["rg", "--files-with-matches", "--ignore-case", "--fixed-strings", "--no-ignore", "--max-depth", "2",
+         "--glob", "*.jsonl", "--", text, CLAUDE_DIR],
         capture_output=True, text=True,
     )
     # Exit code 1 means no file matched; 2 means some file could not be read, but the matches still count.
@@ -199,12 +223,9 @@ def main():
     a = ap.parse_args()
     if a.cmd == "show":
         return show(a.id, a.tools, a.max_chars)
-    rows = []
-    if oc := connect(OPENCODE_DB):
-        rows += search_opencode(oc, a.text, a.limit)
-    if t3 := connect(T3_DB):
-        rows += search_t3(t3, a.text, a.limit)
-    rows += search_claude(a.text, a.limit)
+    sources = (search_opencode, search_t3, search_claude)
+    with ThreadPoolExecutor(len(sources)) as pool:
+        rows = [row for found in pool.map(lambda source: source(a.text, a.limit), sources) for row in found]
     for src, sid, title, where, ts in sorted(rows, key=lambda r: r[4], reverse=True):
         print(f"{ts}  {src:8} {sid}  {' '.join((title or '').split())[:70]}  [{where}]")
 

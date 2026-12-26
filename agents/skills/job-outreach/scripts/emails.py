@@ -175,7 +175,8 @@ def main():
         for date, title, pid, emails in r["arxiv"]:
             print(f"  {date} {pid} {title}\n     emails: {', '.join(emails) or '-'}")
     prof = r.get("profile")
-    users = [gh(f"users/{u['login']}") for u in r.get("users", [])[:5]]
+    with ThreadPoolExecutor(5) as ex:
+        users = list(ex.map(lambda u: gh(f"users/{u['login']}"), r.get("users", [])[:5]))
     for p in ([prof] if prof else []) + [u for u in users if u]:
         print(f"\n# github {p.get('login')}: name={p.get('name')} email={p.get('email')} company={p.get('company')} "
               f"location={p.get('location')} blog={p.get('blog')} twitter={p.get('twitter_username')}")

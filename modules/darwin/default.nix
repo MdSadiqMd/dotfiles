@@ -30,6 +30,14 @@
     LIBRARY_PATH = "${pkgs.libiconv}/lib";
   };
 
+  # config/zsh/.zshrc sets up the prompt and completion itself. Doing it here first cost 35 ms per shell, and this
+  # compinit rebuilt the completion cache every time without the folders .zshrc adds.
+  programs.zsh = {
+    promptInit = "";
+    enableGlobalCompInit = false;
+    enableBashCompletion = false;
+  };
+
   # Twingate only sees office names while it is the default resolver, and Tailscale
   # outranks it unless told not to. So Tailscale stays out of system DNS (see
   # modules/home/activation.nix) and answers only ts.net names, through this file.

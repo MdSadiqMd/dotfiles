@@ -11,8 +11,19 @@ fmt:
 
 # Evaluate both systems without building: catches removed packages and bad options
 check:
-    nix eval .#darwinConfigurations.$(nix eval --raw --file vars.nix host).system.drvPath
-    nix eval .#homeConfigurations.$(nix eval --raw --file vars.nix user).activationPackage.drvPath
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # Both at once. --read-only skips writing thousands of .drv files that only a build needs.
+    mac=.#darwinConfigurations.$(nix eval --raw --file vars.nix host).system.drvPath
+    linux=.#homeConfigurations.$(nix eval --raw --file vars.nix user).activationPackage.drvPath
+    linux_output=$(mktemp)
+    trap 'rm -f "$linux_output"' EXIT
+    nix eval --read-only "$linux" >"$linux_output" &
+    failed=0
+    nix eval --read-only "$mac" || failed=1
+    wait $! || failed=1
+    cat "$linux_output"
+    exit $failed
 
 # Apply the config: install what was added, remove what was deleted; versions stay pinned
 update:

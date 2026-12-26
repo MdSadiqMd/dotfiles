@@ -231,6 +231,12 @@ def selftest(home, online, accept_look=False):
     for args in (["tools/render.py", "all"], ["tools/assemble.py", "-q", "l"], ["tools/freeze_report.py"]):
         if err := step("render", *args):
             return err
+    # scenes/speed.py patches Manim's internals: without it the same chapter must come out byte for byte the same.
+    video = work / "media/videos/ch99_selftest/480p15/Ch99.mp4"
+    fast = video.read_bytes()
+    r = run([py, "tools/render.py", "ch99", "--force"], cwd=work, env=dict(env, MANIM_EXPLAINER_PLAIN="1"))
+    if r.returncode or video.read_bytes() != fast:
+        return "render", f"scenes/speed.py no longer renders what plain Manim does {(r.stdout + r.stderr).strip()[-2000:]}"
     r = run([home / "render/bin/python", SKILL / "selftest/test_lint.py", work])
     if r.returncode:
         return "render", f"layout lint cases: {(r.stdout + r.stderr).strip()[-2000:]}"

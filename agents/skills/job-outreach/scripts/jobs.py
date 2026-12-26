@@ -67,8 +67,10 @@ def slugs_for(target):
         host = urlparse(url).netloc.removeprefix("www.")
         stem = host.split(".")[0]
         found |= {stem, stem.replace("-", ""), host}
-        for page in {url, f"https://{host}/careers", f"https://{host}/jobs"}:
-            found |= {m.rstrip(".") for m in BOARD_LINK.findall(get(page, raw=True) or "")}
+        pages = {url, f"https://{host}/careers", f"https://{host}/jobs"}
+        with ThreadPoolExecutor(len(pages)) as ex:
+            for body in ex.map(lambda page: get(page, raw=True), pages):
+                found |= {m.rstrip(".") for m in BOARD_LINK.findall(body or "")}
     else:
         found |= {target, target.replace("-", "")}
     return sorted(s for s in found if s and s not in {"embed", "job_board", "v1"})

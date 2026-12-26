@@ -4,12 +4,16 @@ Every chapter scene subclasses VoiceScene and wraps animations in
 `with self.beat("c3_7") as b:` so visuals land inside the spoken line.
 """
 import json
+import os
 from pathlib import Path
 
 import numpy as np
 from lint import Watch, allow, bounds, hits, outline  # noqa: F401
 from manim import *
 from PIL import Image as _PILImage
+
+if not os.environ.get("MANIM_EXPLAINER_PLAIN"):
+    import speed  # noqa: F401
 
 # Manim CE 0.22.0 builds its image canvas with Image.fromarray(np.zeros((h, w)), mode="RGBA"), which Pillow 13
 # rejects (fixed in 0.22.1). Serve that one call with the transparent canvas it intends; other calls pass through.
