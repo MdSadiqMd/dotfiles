@@ -7,12 +7,16 @@
   python3 setup.py --upgrade --accept-look   take an upgrade whose frames moved more than the guard allows
   python3 setup.py --check --accept-look     after changing the template's look: make its frames the new reference
 
-Nothing is pinned. For each stack (render: manim; voice: kokoro + whisper) it picks the newest stable CPython for
-which the compiled dependencies have wheels, installs the newest releases into a staged relocatable venv, and runs
-the whole template pipeline on a test chapter that touches every helper (voice -> ASR -> render -> beat sheets ->
-assembly with its sync check), then compares the frames with the last accepted toolchain's. Only when all of that
-passes is the staged venv moved into place; otherwise the next older Python is tried, and failing that the current
-toolchain stays and the reason is printed (the job's log: ~/.local/state/jobs/manim-explainer-upgrade.log).
+Nothing is pinned; two packages have a ceiling (see STACKS). For each stack (render: manim; voice: kokoro +
+whisper) it picks the newest stable CPython for which the compiled dependencies have wheels, installs the newest
+releases into a staged relocatable venv, and runs the whole template pipeline on a test chapter that touches every
+helper (voice -> ASR -> render -> beat sheets -> assembly with its sync check), then compares the frames with the
+last accepted toolchain's. Only when all of that passes is the staged venv moved into place; otherwise the next
+older Python is tried, and failing that the current toolchain stays and the reason is printed (the job's log:
+~/.local/state/jobs/manim-explainer-upgrade.log).
+
+Linux: manimpango has no wheels there, so `render` is nixpkgs' Manim, linked in by modules/home/activation.nix and
+upgraded with flake.lock. This script only builds `voice` and tests the two together.
 """
 import argparse
 import fcntl
@@ -34,8 +38,11 @@ UV = os.environ.get("UV") or shutil.which("uv") or "uv"
 DARWIN = sys.platform == "darwin"
 STACKS = {
     "render": ["manim"],
-    # ponytail: Linux is untested; faster-whisper stands in for MLX there.
-    "voice": ["kokoro", "soundfile", "mlx-whisper" if DARWIN else "faster-whisper"],
+    # ponytail: faster-whisper stands in for MLX on Linux. Its 1.2.1 passes av.open an argument that PyAV 19 removed.
+    # torch 2.16 removed torch.jit.script, which curated-transformers 0.1 (kokoro -> misaki -> spaCy) calls on import.
+    # Drop the ceiling when misaki accepts spacy-curated-transformers 2.
+    "voice": ["kokoro", "soundfile", "torch<2.16",
+              *(["mlx-whisper"] if DARWIN else ["faster-whisper", "av<19"])],
 }
 KEY_PACKAGES = ["manim", "manimpango", "pycairo", "numpy", "pillow", "av", "kokoro", "misaki", "torch", "spacy",
                 "en-core-web-sm", "mlx-whisper", "mlx", "faster-whisper", "soundfile", "huggingface-hub"]
@@ -137,10 +144,25 @@ def failed_recently(stack, cands):
 
 
 def installed(venv):
-    r = run([UV, "pip", "list", "--python", venv / "bin/python", "--format", "json"])
-    pkgs = {p["name"].lower(): p["version"] for p in json.loads(r.stdout or "[]")}
-    py = run([venv / "bin/python", "-c", "import sys; print('%d.%d.%d' % sys.version_info[:3])"]).stdout.strip()
-    return {"python": py, "packages": {k: pkgs[k] for k in KEY_PACKAGES if k in pkgs}}
+    # Asks the interpreter itself: `uv pip list` finds nothing in a nix environment.
+    code = ("import json, platform, re; from importlib.metadata import distributions;"
+            "print(json.dumps([platform.python_version(),"
+            " {re.sub('[-_.]+', '-', d.metadata['Name']).lower(): d.version for d in distributions()}]))")
+    py, pkgs = json.loads(run([venv / "bin/python", "-c", code]).stdout)
+    info = {"python": py, "packages": {k: pkgs[k] for k in KEY_PACKAGES if k in pkgs}}
+    if not DARWIN and venv.name == "render":
+        info["env"] = str(venv.resolve())
+    return info
+
+
+def adopt_nix_render(current):
+    """Linux: record the Manim that a rebuild linked in. render.py keys its cache on versions.json, and the
+    reference frames came from the previous Manim."""
+    if not current or current["render"].get("env") == str((DATA / "render").resolve()):
+        return
+    current["render"] = installed(DATA / "render")
+    shutil.rmtree(DATA / "reference", ignore_errors=True)
+    (DATA / "versions.json").write_text(json.dumps(current, indent=1) + "\n")
 
 
 def build(stack, py, dest):
@@ -299,6 +321,8 @@ def main():
     ap.add_argument("--accept-look", action="store_true", help="accept the new frames as the reference")
     args = ap.parse_args()
     current = json.loads((DATA / "versions.json").read_text()) if (DATA / "versions.json").exists() else {}
+    if not DARWIN:
+        adopt_nix_render(current)
     missing = [s for s in STACKS if not (DATA / s / "bin/python").exists() or s not in current]
     if not (args.upgrade or args.check or missing):
         print(f"manim-explainer toolchain ready: manim {current['render']['packages'].get('manim')}, "
@@ -319,7 +343,7 @@ def main():
     # For each stack: candidate Pythons (newest first) where the newest releases resolve with wheels.
     plans = {}
     for stack in STACKS:
-        if not (args.upgrade or stack in missing):
+        if not (args.upgrade or stack in missing) or (stack == "render" and not DARWIN):
             continue
         # Lazy: on most days the newest candidate is already installed, so one resolve per stack is enough.
         # Older Pythons are resolved only when an upgrade is actually needed.

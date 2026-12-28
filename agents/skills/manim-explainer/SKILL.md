@@ -54,14 +54,16 @@ scene the story plays on.
 P=<project-dir>; cp -r ~/.claude/skills/manim-explainer/template/. $P && cd $P
 python3 ~/.claude/skills/manim-explainer/setup.py   # < 0.1 s: nix activation already built the toolchain
 ```
-The toolchain is per machine, not per project, and nothing in it is pinned: `setup.py` keeps Manim, Kokoro,
-Whisper and their Python on the newest stable releases (a daily job), swapping a new build in only after a
-self-test renders a chapter that uses every template helper and its frames match the last accepted ones. It lives
-in `~/.local/share/manim-explainer/` (`render/` venv, `voice/` venv, `versions.json`); LaTeX comes from nix. Never
-create a `.kokoro` venv, `pip install` Manim, or install TinyTeX. Run every tool with plain `python3`;
-`make_voice.py` and `qa_asr.py` move themselves into the voice venv. For an ad-hoc probe script that needs manim
-or numpy, use `~/.local/share/manim-explainer/render/bin/python`. If a tool misbehaves after an upgrade, run
-`python3 ~/.claude/skills/manim-explainer/setup.py --check` before debugging your scene.
+The toolchain is per machine, not per project, and nothing in it is pinned (`STACKS` in `setup.py` lists two
+ceilings): it keeps Manim, Kokoro, Whisper and their Python on the newest stable releases (a daily job),
+swapping a new build in only after a self-test renders a chapter that uses every template helper and its frames
+match the last accepted ones. It lives in `~/.local/share/manim-explainer/` (`render/` venv, `voice/` venv,
+`versions.json`); LaTeX comes from nix. On Linux `render/` is nixpkgs' Manim, often older than the Mac's; it
+moves with `just rebuild`. Never create a `.kokoro` venv, `pip install` Manim, or install TinyTeX. Run every
+tool with plain `python3`; `make_voice.py` and `qa_asr.py` move themselves into the voice venv. For an ad-hoc
+probe script that needs manim or numpy, use `~/.local/share/manim-explainer/render/bin/python`. If a tool
+misbehaves after an upgrade, run `python3 ~/.claude/skills/manim-explainer/setup.py --check` before debugging
+your scene.
 
 Layout:
 - `research/` (facts tables), `docs/storyboard.md`, `narration.py` (+ `script/epN.py` for a series).

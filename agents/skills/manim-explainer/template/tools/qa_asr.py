@@ -33,8 +33,9 @@ def transcriber():
         return lambda wav: mlx_whisper.transcribe(str(wav), path_or_hf_repo=MODEL)["text"]
     except ImportError:
         # ponytail: Linux has no MLX; faster-whisper's turbo checkpoint is the CPU stand-in (same model family).
+        # device: "auto" picks CUDA whenever the driver is there, even without the CUDA libraries it needs.
         from faster_whisper import WhisperModel
-        model = WhisperModel("large-v3-turbo", compute_type="int8")
+        model = WhisperModel("large-v3-turbo", device="cpu", compute_type="int8")
         return lambda wav: " ".join(s.text for s in model.transcribe(str(wav))[0])
 
 
