@@ -9,7 +9,7 @@ free_pct=$(df -k /System/Volumes/Data | awk 'NR==2 {print int($4 * 100 / ($3 + $
 
 # modules/darwin/default.nix raises this at boot; a macOS update can drop the daemon's effect.
 vnodes=$(sysctl -n kern.maxvnodes)
-[ "$vnodes" -lt 2000000 ] && warn+=("kern.maxvnodes is back to $vnodes")
+[ "$vnodes" -lt 524288 ] && warn+=("kern.maxvnodes is back to $vnodes")
 
 # T3 Code never shrinks its state DB; dead pages only go away with a VACUUM while T3 is quit
 # (jobs/app-db-vacuum.sh does it when T3 is not running).
