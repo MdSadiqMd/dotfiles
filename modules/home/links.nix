@@ -44,6 +44,7 @@ in
     # Whole folder: OpenCode saves files by swapping in new copies, which would
     # replace per-file symlinks; inside a linked folder the swap lands in the repo.
     ".config/opencode" = link "agents/opencode";
+    ".local/bin/t3-recorder" = link "agents/skills/t3-recorder/t3-recorder.mjs";
   }
   // linkEach ".claude" "agents" [
     "CLAUDE.md"
@@ -51,7 +52,6 @@ in
   ]
   // linkEach ".claude" "agents/claude" [
     "settings.json"
-    "commands"
     "hooks"
   ]
   // linkEach ".omp/agent" "agents/omp" [

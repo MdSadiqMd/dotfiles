@@ -382,6 +382,18 @@ let
       keepAlive = true;
       darwinOnly = true;
     };
+    # Sable (iOS app in ~/Developer/money-tracker): a free Apple account signs it for 7 days, then it stops opening
+    # and stops recording SMS. Reinstalls it on the iPhone (cable or same Wi-Fi) once under 4 days are left;
+    # failures post a notification. The script skips quickly when nothing is due.
+    sable-renew = {
+      command = "${vars.home}/Developer/money-tracker/scripts/renew-signing.sh";
+      at = {
+        hour = 13;
+        minute = 0;
+      };
+      atLogin = true;
+      darwinOnly = true;
+    };
     t3-network-guard = {
       script = "jobs/t3-network-guard.sh";
       keepAlive = true;

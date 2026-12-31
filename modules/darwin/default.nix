@@ -69,13 +69,16 @@
     rm -f /etc/resolver/ts.net.before-nix-darwin
   '';
 
-  # macOS sizes the vnode cache at 263k here, while agent checkouts hold millions of files, so a
-  # repeated tree walk ran as slowly as the first. /etc/sysctl.conf is no longer read, hence a
-  # boot-time daemon. Undo: delete this block, switch, reboot.
+  # Number of files the kernel keeps in its vnode cache. The default of 263k is too small for the
+  # biggest checkouts, so scanning one again was as slow as the first time. Bigger is not free: every
+  # 30 s launchd calls sync(), which visits each cached file. At 2M that took 1 s of CPU each time, and
+  # the cache held about 1.9 GB of RAM that cannot be swapped. 512k fits nearly every checkout.
+  # /etc/sysctl.conf is no longer read, hence a boot-time daemon. The cache does not shrink while
+  # running: reboot after lowering this. Keep the check in jobs/agent-perf-check.sh in step.
   launchd.daemons.maxvnodes.serviceConfig = {
     ProgramArguments = [
       "/usr/sbin/sysctl"
-      "kern.maxvnodes=2097152"
+      "kern.maxvnodes=524288"
     ];
     RunAtLoad = true;
   };

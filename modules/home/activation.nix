@@ -4,15 +4,36 @@
   vars,
   ...
 }:
+let
+  # manimpango has no Linux wheels, so there the manim-explainer skill gets Manim from nixpkgs.
+  linuxManim = pkgs.python3.withPackages (p: [
+    (p.manim.overridePythonAttrs (old: {
+      # Pillow 13 rejects the 2-D array Manim passes as an RGBA canvas, so ImageMobject crashed; fixed in 0.22.1.
+      postPatch =
+        (old.postPatch or "")
+        + lib.optionalString (lib.versionOlder old.version "0.22.1") ''
+          substituteInPlace manim/camera/camera.py --replace-fail \
+            "np.zeros((self.pixel_height, self.pixel_width))," \
+            "np.zeros((self.pixel_height, self.pixel_width, 4), dtype=np.uint8),"
+        '';
+    }))
+  ]);
+in
 {
   home.activation = {
     # manim-explainer skill: Manim and the Kokoro/Whisper venv on the newest versions that pass its self-test,
     # built once per machine (the manim-explainer-upgrade job keeps them current). setup.py returns at once when
-    # the toolchain exists; a failed build (offline) is retried on the next switch.
-    installManimExplainer = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-      PATH="$PATH:/opt/homebrew/bin" run env UV=${pkgs.uv}/bin/uv ${pkgs.python3}/bin/python3 \
+    # the toolchain exists; a failed build (offline) is retried on the next switch. Its self-test needs pgrep, ffmpeg
+    # and LaTeX, which activation's own PATH lacks, so it runs after the packages are in place.
+    installManimExplainer = lib.hm.dag.entryAfter [ "writeBoundary" "installPackages" ] ''
+      ${lib.optionalString pkgs.stdenv.isLinux ''
+        run mkdir -p "$HOME/.local/share/manim-explainer"
+        run ln -sfn ${linuxManim} "$HOME/.local/share/manim-explainer/render"
+      ''}
+      PATH="$PATH:$HOME/.nix-profile/bin:/etc/profiles/per-user/${vars.user}/bin:/run/current-system/sw/bin:/opt/homebrew/bin:/usr/bin:/bin" \
+        run env UV=${pkgs.uv}/bin/uv ${pkgs.python3}/bin/python3 \
         ${vars.repoDir}/agents/skills/manim-explainer/setup.py \
-        || echo "warning: manim-explainer setup failed (offline?); next switch retries"
+        || echo "warning: manim-explainer setup failed (reason above); next switch retries"
     '';
 
     # Unpinned: a pin lands in uv's receipt and would block `cswap upgrade`. --python
